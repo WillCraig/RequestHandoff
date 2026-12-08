@@ -45,7 +45,7 @@ jobs:
             caches/transforms-*
 
       - name: Build and test
-        run: ./gradlew build test --stacktrace
+        run: ./gradlew build buildPlugin test --stacktrace
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
