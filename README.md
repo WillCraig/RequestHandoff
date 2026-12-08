@@ -18,7 +18,7 @@ Requirements: JDK 21 (Gradle can download it through the toolchain) and an IDE b
 ./gradlew buildPlugin
 ```
 
-The zip is written to `build/distributions/RequestHandoff-0.1.0.zip`.
+The zip is written to `build/distributions/RequestHandoff-<version>.zip`, where `<version>` is the git-derived `MAJOR.MINOR.PATCH` for the current commit (see `AGENTS.md`). Never hand-bump it.
 
 In the IDE: **Settings | Plugins | gear icon | Install Plugin from Disk…**, then choose that zip and restart the IDE.
 
@@ -200,7 +200,7 @@ Dependabot checks Gradle (including the IntelliJ Platform Gradle Plugin and Kotl
 
 ## Publish
 
-v0.1.0 has not been uploaded. The first Marketplace upload is manual. Later versions can use `publishPlugin`. Do not publish from a pull request. This repository does not contain the token or the signing key.
+No version has been uploaded yet. The first Marketplace upload is manual. Later versions can use `publishPlugin`. Do not publish from a pull request. This repository does not contain the token or the signing key.
 
 Signing and publishing follow the IntelliJ Platform Gradle Plugin 2.x tasks [`signPlugin`](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#signPlugin) and [`publishPlugin`](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#publishPlugin). The extension properties are [`intellijPlatform.signing`](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-extension.html#intellijPlatform-signing) and [`intellijPlatform.publishing`](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-extension.html#intellijPlatform-publishing).
 
@@ -253,11 +253,11 @@ The password you type for `openssl genpkey` is `PRIVATE_KEY_PASSWORD`. `chain.cr
 
 `./gradlew buildPlugin`, `./gradlew build`, and the Build workflow do not sign or publish.
 
-`./gradlew signPlugin` runs `checkMarketplaceSigning` first. If `CERTIFICATE_CHAIN`, `PRIVATE_KEY`, or `PRIVATE_KEY_PASSWORD` is missing, that task fails and names the missing variables. It does not print the values. With all three set, `signPlugin` writes `build/distributions/RequestHandoff-0.1.0-signed.zip`.
+`./gradlew signPlugin` runs `checkMarketplaceSigning` first. If `CERTIFICATE_CHAIN`, `PRIVATE_KEY`, or `PRIVATE_KEY_PASSWORD` is missing, that task fails and names the missing variables. It does not print the values. With all three set, `signPlugin` writes `build/distributions/RequestHandoff-<version>-signed.zip` for the git-derived version (see `AGENTS.md`).
 
 `./gradlew publishPlugin` runs the same signing check and `checkMarketplaceToken`. A missing token fails with `JETBRAINS_MARKETPLACE_TOKEN` before anything is uploaded.
 
-The Publish workflow (`.github/workflows/publish.yml`) runs on `ubuntu-latest` only, from **Actions → Publish → Run workflow**, or from a tag such as `v0.1.0`. It does not run on pull requests. It builds the zip, then signs. Missing signing secrets fail that sign step and name the secrets. Tick **publish**, or push a `v*.*.*` tag, to run `publishPlugin`. A missing `JETBRAINS_MARKETPLACE_TOKEN` fails that step the same way.
+The Publish workflow (`.github/workflows/publish.yml`) runs on `ubuntu-latest` only, from **Actions → Publish → Run workflow**, or from a `v*.*.*` tag. It does not run on pull requests. It builds the zip for the git-derived version (see `AGENTS.md`), checks that the tag (when present) matches that version, then signs. Missing signing secrets fail that sign step and name the secrets. Only a manual run with **publish** ticked runs `publishPlugin` to JetBrains Marketplace; a tag run (including the per-commit `vX.Y.Z` tag the Build workflow creates on every `main` push) only builds and signs. A missing `JETBRAINS_MARKETPLACE_TOKEN` fails that step the same way.
 
 ### Steps still left
 
@@ -267,7 +267,7 @@ The Publish workflow (`.github/workflows/publish.yml`) runs on `ubuntu-latest` o
 4. Run the Publish workflow with **publish** left off. Download the signed zip artifact.
 5. Upload that zip yourself: [JetBrains Marketplace](https://plugins.jetbrains.com/author/me) → Add new plugin. The [publishing docs](https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html) require the first upload to be manual. `publishPlugin` only works after the plugin exists.
 6. Paste the description, change notes, and getting-started text from [docs/marketplace/listing.md](docs/marketplace/listing.md). Set the license to MIT and the source link to this repository. Add screenshots in the Media section (at least 1200×760). Confirm the vendor and the final wording.
-7. After that first version is approved, publish a later version with the workflow (**publish** on) or with a `v*.*.*` tag. Bump `version` in `gradle.properties` first. Marketplace rejects a second upload of the same version.
+7. After that first version is approved, publish a later version with the workflow (**publish** on) on the desired ref; the version is git-derived and the tag is created by CI on every `main` push, so never hand-bump `version` or push a tag yourself. Marketplace rejects a second upload of the same version, but each `main` commit gets a new version so this does not collide.
 
 Listing assets already in the repo: `src/main/resources/META-INF/pluginIcon.svg`, `pluginIcon_dark.svg`, the `plugin.xml` description and change notes, and [docs/marketplace/listing.md](docs/marketplace/listing.md).
 
