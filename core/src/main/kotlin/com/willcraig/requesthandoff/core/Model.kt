@@ -3,7 +3,8 @@ package com.willcraig.requesthandoff.core
 import java.time.Instant
 import java.util.UUID
 
-const val VERSION = "0.1.0"
+// VERSION is generated at build time by the generateVersion task in
+// core/build.gradle.kts from git (see AGENTS.md). Never hardcode it.
 const val REPORT_FILE_NAME = "requestHandoff-report.md"
 const val COLLECTION_SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 

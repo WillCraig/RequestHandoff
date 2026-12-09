@@ -1,6 +1,8 @@
 # Builds, signs, and optionally publishes RequestHandoff.
 # Pull requests do not run this workflow, so CI stays green without Marketplace secrets.
-# workflow_dispatch builds and signs. Set publish to true, or push a v*.*.* tag, to upload.
+# workflow_dispatch builds and signs. Set publish to true to upload to JetBrains Marketplace.
+# A v*.*.* tag run (manual push, or the tag job in build.yml dispatching this workflow on the
+# new tag) only builds and signs; Marketplace upload stays manual via publish=true.
 # The first Marketplace upload is manual. publishPlugin uploads later versions only.
 # Required GitHub Actions secrets (Will adds these; values are never printed):
 #   JETBRAINS_MARKETPLACE_TOKEN
@@ -20,6 +22,10 @@ on:
         description: Upload to JetBrains Marketplace. Leave false to build and sign only.
         type: boolean
         default: false
+      tag:
+        description: Tag built by this run (e.g. v0.1.22). Must match the git-derived version. Leave empty to build the selected ref.
+        required: false
+        type: string
   push:
     tags:
       - "v*.*.*"
@@ -39,6 +45,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -55,8 +65,36 @@ jobs:
             caches/modules-2/files-2.1/com.jetbrains.intellij*
             caches/transforms-*
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Check version matches tag
+        run: |
+          set -euo pipefail
+          VERSION=$(bun scripts/version.ts --print)
+          EXPECTED_TAG=""
+          if [ "${{ github.event_name }}" = "push" ]; then
+            EXPECTED_TAG="v${VERSION}"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            EXPECTED_TAG="${{ inputs.tag }}"
+          fi
+          if [ -n "$EXPECTED_TAG" ]; then
+            if [ "$EXPECTED_TAG" != "v${VERSION}" ]; then
+              echo "Tag $EXPECTED_TAG does not match git-derived version v${VERSION}."
+              exit 1
+            fi
+            echo "Tag $EXPECTED_TAG matches git-derived version v${VERSION}."
+          else
+            echo "No tag for this run; building git-derived version v${VERSION}."
+          fi
+
       - name: Build the plugin
         run: ./gradlew buildPlugin --stacktrace
+
+      - name: Check built product matches version
+        run: bun scripts/version.ts --check --check-built
 
       - name: Sign the plugin
         env:
@@ -84,7 +122,7 @@ jobs:
           path: build/distributions/*-signed.zip
 
       - name: Publish the plugin
-        if: ${{ github.event_name == 'push' || inputs.publish }}
+        if: ${{ inputs.publish == true }}
         env:
           JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
           CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}

@@ -1,6 +1,6 @@
 # JetBrains Marketplace listing
 
-Draft for the first upload of RequestHandoff 0.1.0. Paste the description and change notes into the Marketplace form. Add real screenshots in the plugin admin after that upload. This repo does not ship a picture of the IDE.
+Draft for the first upload of RequestHandoff (version is git-derived, see `AGENTS.md`; do not paste a hand-typed version). Paste the description and change notes into the Marketplace form. Add real screenshots in the plugin admin after that upload. This repo does not ship a picture of the IDE.
 
 Postman is a trademark of Postman, Inc. JetBrains and IntelliJ are trademarks of JetBrains s.r.o. This project is not affiliated with either.
 

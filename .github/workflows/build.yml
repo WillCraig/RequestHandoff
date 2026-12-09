@@ -8,7 +8,7 @@ on:
 # skipped same-repo pull_request run does not cancel the push run that does the work.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -24,6 +24,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -41,7 +45,31 @@ jobs:
             caches/transforms-*
 
       - name: Build and test
-        run: ./gradlew build test --stacktrace
+        run: ./gradlew build buildPlugin test --stacktrace
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Check version
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          bun test scripts/version.test.ts
+          # Same-repo pull requests only get a push event here; look up the
+          # open pull request's labels and body so a deliberate-bump
+          # declaration is enforced the same way as for fork pull requests.
+          if { [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$BRANCH" != "main" ]; }; then
+            PR_BODY="$(gh pr list --head "$BRANCH" --state open --json body --jq '.[0].body // ""' 2>/dev/null || echo '')"
+            PR_LABELS="$(gh pr list --head "$BRANCH" --state open --json labels --jq '[.labels[].name]' 2>/dev/null || echo '[]')"
+            export PR_BODY PR_LABELS
+          fi
+          bun scripts/version.ts --check --check-built --base-ref=origin/main
 
   integration:
     name: IDE smoke test
@@ -51,6 +79,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v2.0.0
@@ -103,6 +135,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v2.0.0
@@ -146,6 +182,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v2.0.0
@@ -190,3 +230,61 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEEDS_ATTENTION_REASON: Plugin Verifier failed on the latest IntelliJ IDEA Community and Ultimate EAP builds. This check does not block the pull request.
         run: python3 .github/scripts/open_needs_attention.py
+
+  tag:
+    name: Tag main version
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch sources
+        uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Create annotated tag if needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(bun scripts/version.ts --print)
+          TAG="v${VERSION}"
+          echo "Computed version ${VERSION} (${TAG}) for ${GITHUB_SHA}"
+          if git ls-remote --tags origin "refs/tags/${TAG}" | grep -q .; then
+            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}" --quiet || true
+            EXISTING=$(git rev-list -n 1 "${TAG}")
+            if [ "$EXISTING" = "$GITHUB_SHA" ]; then
+              echo "Tag ${TAG} already on ${GITHUB_SHA}; skipping."
+            else
+              echo "Tag ${TAG} exists on ${EXISTING}, expected ${GITHUB_SHA}; failing."
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG}" -m "${TAG}"
+            git push origin "${TAG}"
+            echo "Pushed ${TAG}"
+          fi
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Dispatch signed build for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A tag pushed with GITHUB_TOKEN does not trigger on: push: tags,
+          # so dispatch Publish explicitly on the new tag. publish=false
+          # keeps this build-and-sign only; Marketplace upload stays manual
+          # via workflow_dispatch with publish=true.
+          gh workflow run publish.yml --ref "${TAG}" -f publish=false -f tag="${TAG}"

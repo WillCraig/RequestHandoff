@@ -18,6 +18,10 @@ jobs:
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
+        with:
+          # Version (see AGENTS.md) is computed from first-parent commit
+          # counts; a shallow clone gives the wrong version.
+          fetch-depth: 0
 
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v2.0.0

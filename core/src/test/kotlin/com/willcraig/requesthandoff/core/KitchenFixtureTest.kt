@@ -89,13 +89,17 @@ class KitchenFixtureTest {
     }
 
     private fun assertGolden(name: String, actual: String) {
+        // VERSION is git-derived and moves on every commit; goldens pin the
+        // 0.1.0 placeholder so a PATCH bump does not break them. Replace the
+        // computed version before comparing.
+        val normalized = actual.replace(VERSION, "0.1.0")
         val file = File("src/test/resources/golden/$name")
         if (!file.exists()) {
             file.parentFile.mkdirs()
-            file.writeText(actual)
+            file.writeText(normalized)
             fail("Wrote src/test/resources/golden/$name. Review it and re-run.")
         }
-        assertEquals(file.readText(), actual)
+        assertEquals(file.readText(), normalized)
     }
 }
 

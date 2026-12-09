@@ -3,12 +3,14 @@ import org.gradle.api.GradleException
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.models.ProductRelease
+import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.VerificationReportsFormats
 import java.time.Duration
 
@@ -54,10 +56,32 @@ dependencies {
 // IDE only, for a short local check.
 val verifierChannel = providers.gradleProperty("requestHandoff.verifierChannel").orElse("stable")
 
+// Versioning (hard rule, see AGENTS.md): PATCH comes from git —
+// scripts/version.ts is the CI checker, and the same first-parent formula
+// is computed here (via the RequestHandoffVersionSource value source) so the
+// packaged plugin carries the git-derived version without a Bun
+// dependency. MAJOR.MINOR and the baseline live in gradle.properties;
+// PATCH is never hand-edited. The value source runs when the version is
+// queried, so the configuration cache can never serve a version computed
+// at a previous commit.
+val computedPluginVersion: Provider<String> = providers.of(RequestHandoffVersionSource::class) {
+    parameters {
+        projectDir.set(rootProject.projectDir)
+        baselineCommit.set(providers.gradleProperty("requesthandoff.version.baseline.commit"))
+        startingPatch.set(providers.gradleProperty("requesthandoff.version.baseline.startingPatch"))
+        version.set(providers.gradleProperty("version"))
+    }
+}
+
+// The distribution zip name follows the same computed version.
+tasks.named<BuildPluginTask>("buildPlugin") {
+    archiveVersion.convention(computedPluginVersion)
+}
+
 intellijPlatform {
     pluginConfiguration {
         name = "RequestHandoff"
-        version = providers.gradleProperty("version")
+        version = computedPluginVersion
         ideaVersion {
             sinceBuild = "243"
             untilBuild = provider { null }
