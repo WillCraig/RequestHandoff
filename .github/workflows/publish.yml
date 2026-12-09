@@ -71,14 +71,17 @@ jobs:
           bun-version: 1.4.5
 
       - name: Check version matches tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           VERSION=$(bun scripts/version.ts --print)
           EXPECTED_TAG=""
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "$EVENT_NAME" = "push" ]; then
             EXPECTED_TAG="v${VERSION}"
-          elif [ -n "${{ inputs.tag }}" ]; then
-            EXPECTED_TAG="${{ inputs.tag }}"
+          elif [ -n "$INPUT_TAG" ]; then
+            EXPECTED_TAG="$INPUT_TAG"
           fi
           if [ -n "$EXPECTED_TAG" ]; then
             if [ "$EXPECTED_TAG" != "v${VERSION}" ]; then
