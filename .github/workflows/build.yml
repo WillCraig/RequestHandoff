@@ -239,6 +239,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # gh workflow run publish.yml needs this; without it the dispatch fails with HTTP 403.
+      actions: write
     steps:
       - name: Fetch sources
         uses: actions/checkout@v7
