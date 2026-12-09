@@ -195,6 +195,30 @@ export function resolveVersion(opts: ResolveOptions = {}): string {
   return resolveLandingVersion({ ...opts, mainRef, commit });
 }
 
+/**
+ * Tag plan: every first-parent commit of mainRef from the baseline commit
+ * (inclusive) to the tip, oldest first, with the version it carries:
+ * MAJOR.MINOR.(startingPatch + count(c) - count(baseline)). Commits before
+ * the baseline are not tagged. Throws when the baseline is not on the
+ * first-parent chain of mainRef.
+ */
+export function tagPlan(opts: ResolveOptions = {}): { sha: string; version: string }[] {
+  const info = readBaseline(opts.cwd);
+  const mainRef = opts.mainRef ?? resolveMainRef(opts.cwd);
+  const chain = git("rev-list --first-parent --reverse " + mainRef, opts.cwd)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const start = chain.indexOf(info.baselineCommit);
+  if (start < 0) {
+    throw new Error("Baseline commit " + info.baselineCommit + " is not on the first-parent chain of " + mainRef);
+  }
+  return chain.slice(start).map((sha, offset) => ({
+    sha,
+    version: computeVersion(info.majorMinor, info.startingPatch, offset + 1, 1),
+  }));
+}
+
 /** Alias used by build scripts. */
 export function getAppVersion(): string {
   return resolveVersion();
@@ -339,6 +363,10 @@ function main(): void {
   const args = process.argv.slice(2);
   const cmd = args.find((a) => !a.startsWith("-"));
   const hasCheck = args.includes("--check");
+  if (cmd === undefined && args.includes("--tag-plan")) {
+    for (const entry of tagPlan()) console.log(entry.sha + " v" + entry.version);
+    return;
+  }
   if (cmd === undefined && args.includes("--print")) {
     console.log(resolveVersion());
     return;

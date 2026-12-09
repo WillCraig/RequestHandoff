@@ -60,7 +60,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body || '' }}
           BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
-          bun test scripts/version.test.ts
+          bun test scripts/version.test.ts scripts/tag-backfill.test.ts
           # Same-repo pull requests only get a push event here; look up the
           # open pull request's labels and body so a deliberate-bump
           # declaration is enforced the same way as for fork pull requests.
@@ -252,29 +252,30 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - name: Create annotated tag if needed
+      - name: Backfill missing version tags
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A queued run can be dropped by GitHub concurrency, so tag every
+          # first-parent commit since the baseline that is still missing a
+          # tag. Existing tags are never moved; a conflict fails the job
+          # after all other tags are created.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/tag-backfill.sh
+
+      - name: Resolve tag for this commit
         run: |
           set -euo pipefail
           VERSION=$(bun scripts/version.ts --print)
           TAG="v${VERSION}"
           echo "Computed version ${VERSION} (${TAG}) for ${GITHUB_SHA}"
-          if git ls-remote --tags origin "refs/tags/${TAG}" | grep -q .; then
-            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}" --quiet || true
-            EXISTING=$(git rev-list -n 1 "${TAG}")
-            if [ "$EXISTING" = "$GITHUB_SHA" ]; then
-              echo "Tag ${TAG} already on ${GITHUB_SHA}; skipping."
-            else
-              echo "Tag ${TAG} exists on ${EXISTING}, expected ${GITHUB_SHA}; failing."
-              exit 1
-            fi
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "${TAG}" -m "${TAG}"
-            git push origin "${TAG}"
-            echo "Pushed ${TAG}"
+          git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}" --quiet || true
+          EXISTING=$(git rev-list -n 1 "${TAG}")
+          if [ "$EXISTING" != "$GITHUB_SHA" ]; then
+            echo "Tag ${TAG} is on ${EXISTING}, expected ${GITHUB_SHA}; failing."
+            exit 1
           fi
           echo "TAG=${TAG}" >> "$GITHUB_ENV"
 
